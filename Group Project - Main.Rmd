@@ -162,6 +162,25 @@ table(Actual = ana$valid$is_canceled, Predicted = valid_class)
 
 Of the 23,839 validation bookings, the model correctly identified 5,000 cancellations (TP) and 14,144 stays (TN). It missed 3,803 real cancellations (FN) and wrongly flagged 892 guests who stayed (FP). False negatives are the costly error here, because they represent expected bookings that cancel and leave rooms empty. For the hotel, this means lost revenue.
 
+```{r}
+# Run additional performance metrics for classification
+cm <- table(Actual = ana$valid$is_canceled, Predicted = valid_class)
+
+TP <- cm["Canceled", "Canceled"]
+TN <- cm["Stayed", "Stayed"]
+FP <- cm["Stayed", "Canceled"]
+FN <- cm["Canceled", "Stayed"]
+
+accuracy  <- (TP+TN)/(TP+TN+FP+FN)
+recall    <- TP/(TP+FN)
+precision <- TP/(TP+FP)
+
+c(accuracy = accuracy, recall = recall, precision = precision)
+```
+
+We treat recall as the main metric, because a false negative is a cancellation the hotel did not anticipate. With a 0.5 cutoff, the model caught 56.8% of the bookings that actually cancelled, so it missed about 43% of them. When it did predict a cancellation, it was right 84.9% of the time (precision). Overall, 80.3% of predictions were correct (accuracy), but this number looks better than the model's ability to catch cancellations, because most bookings stay.
+
+
 # =============================================================================
 
 ```
