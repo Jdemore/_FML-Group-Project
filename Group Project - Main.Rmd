@@ -180,6 +180,25 @@ c(accuracy = accuracy, recall = recall, precision = precision)
 
 We treat recall as the main metric, because a false negative is a cancellation the hotel did not anticipate. With a 0.5 cutoff, the model caught 56.8% of the bookings that actually cancelled, so it missed about 43% of them. When it did predict a cancellation, it was right 84.9% of the time (precision). Overall, 80.3% of predictions were correct (accuracy), but this number looks better than the model's ability to catch cancellations, because most bookings stay.
 
+```{r}
+# Final evaluation of the logistic regression on the test set (0.5 cutoff)
+test_prob  <- predict(model_lr, newdata = ana$test, type = "response")
+test_class <- ifelse(test_prob > 0.5, "Canceled", "Stayed")
+
+cm_test <- table(Actual = ana$test$is_canceled, Predicted = test_class)
+cm_test
+
+TP_t <- cm_test["Canceled", "Canceled"]
+TN_t <- cm_test["Stayed", "Stayed"]
+FP_t <- cm_test["Stayed", "Canceled"]
+FN_t <- cm_test["Canceled", "Stayed"]
+
+c(accuracy  = (TP_t + TN_t) / (TP_t + TN_t + FP_t + FN_t),
+  recall    = TP_t / (TP_t + FN_t),
+  precision = TP_t / (TP_t + FP_t))
+```
+
+On the test set, the model reaches an accuracy of 80.2%, a recall of 56.5% and a precision of 85.6% at a 0.5 cutoff. Of the 8,920 bookings that actually cancelled, it caught 5,040 and missed 3,880 (about 43%), which are the costly false negatives for the hotel. When it predicted a cancellation, it was right 85.6% of the time. The results are very close to the validation results, so the model generalizes well to new bookings.
 
 # =============================================================================
 
