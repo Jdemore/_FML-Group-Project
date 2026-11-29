@@ -138,6 +138,17 @@ summary(model_lr)
 
 The model returned a warning that some fitted probabilities were numerically 0 or 1. This appears to come from very small categories, such as market_segment = Undefined, which have extreme estimates that are unlikely to match a real-world setting. After adjusting for the other predictors, lead_time stays positive. Most important varables that stand out are: previous_cancellations (positive: guests who cancelled before are more likely to cancel again), total_of_special_requests (negative: guests who make special requests are more likely to stay) and used_company (negative). deposit_typeNon Refund has the largest significant coefficient, which is counterintuitive and should be reviewed with the team before we interpret it. Several variables, such as used_agent, days_in_waiting_list and babies, are not statistically significant.
 
+```{r}
+# Run predict() using the model_lr to evaluate it against validation set
+valid_prob <- predict(model_lr, newdata = ana$valid, type = "response")
+head(valid_prob)
+summary(valid_prob)
+```
+
+Based on these results, we can confirm that are values predicted fall under 0 and 1 (with some being exactly 0 or 1, which matches what the warning showed earlier). The average risk is 37%, which matches the values that were obtained previously in the training dataset.
+
+
+
 # =============================================================================
 
 ```
