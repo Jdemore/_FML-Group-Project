@@ -155,6 +155,13 @@ table(valid_class)
 
 With a 0.5 cutoff, the model labels 5,892 validation bookings (about 25%) as Canceled and 17,947 as Stayed. This is lower than the roughly 37% cancellation rate seen in the training data, which suggests that the 0.5 cutoff is cautious and may miss some real cancellations.
 
+```{r}
+# Create the confusion matrix comparing actual outcomes with predictions on the validation set
+table(Actual = ana$valid$is_canceled, Predicted = valid_class)
+```
+
+Of the 23,839 validation bookings, the model correctly identified 5,000 cancellations (TP) and 14,144 stays (TN). It missed 3,803 real cancellations (FN) and wrongly flagged 892 guests who stayed (FP). False negatives are the costly error here, because they represent expected bookings that cancel and leave rooms empty. For the hotel, this means lost revenue.
+
 # =============================================================================
 
 ```
