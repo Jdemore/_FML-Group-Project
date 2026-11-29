@@ -111,9 +111,17 @@ joe       <- list(hotels = hotels_model, train = train, valid = valid, test = te
 ```
 Ana's Personal Work and Testing Grounds
 ```
+**Logistic Regression**
 ```{r}
-
+# Checking the data before applying the logistic regression
+dim(ana$train)                         
+names(ana$train)                       
+str(ana$train$is_canceled)             
+table(ana$train$is_canceled)           
+prop.table(table(ana$train$is_canceled))
 ```
+The training set has 71,516 bookings and 22 columns: the target is_canceled and 21 possible predictors. All 21 are things the hotel knows when the booking is made (for example lead_time, deposit_type, market_segment and adr). None of them record what happened afterward, so there is no data leakage. The target is stored as a factor with two levels, Stayed and Canceled. R codes the first level as 0 and the second as 1, so the logistic regression models the probability of Canceled, and Canceled is the positive class when we build the confusion matrix. In the training set, 45,053 bookings (63%) stayed and 26,463 (37%) cancelled. The classes are not perfectly balanced, so accuracy alone will not be enough to judge the model, and we will also look at recall and precision.
+
 
 
 
