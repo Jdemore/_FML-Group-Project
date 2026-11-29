@@ -145,9 +145,15 @@ head(valid_prob)
 summary(valid_prob)
 ```
 
-Based on these results, we can confirm that are values predicted fall under 0 and 1 (with some being exactly 0 or 1, which matches what the warning showed earlier). The average risk is 37%, which matches the values that were obtained previously in the training dataset.
+The predicted probabilities all fall between 0 and 1, with some essentially at 0 or 1, which is consistent with the earlier warning. The average predicted risk is 37%, which matches the 37% cancellation rate in the training data.
 
+```{r}
+# Convert the predicted probabilities into labels using a 0.5 cutoff (above 0.5 = Canceled, otherwise Stayed)
+valid_class <- ifelse(valid_prob > 0.5, "Canceled", "Stayed")
+table(valid_class)
+```
 
+With a 0.5 cutoff, the model labels 5,892 validation bookings (about 25%) as Canceled and 17,947 as Stayed. This is lower than the roughly 37% cancellation rate seen in the training data, which suggests that the 0.5 cutoff is cautious and may miss some real cancellations.
 
 # =============================================================================
 
