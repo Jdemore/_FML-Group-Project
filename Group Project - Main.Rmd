@@ -122,8 +122,21 @@ prop.table(table(ana$train$is_canceled))
 ```
 The training set has 71,516 bookings and 22 columns: the target is_canceled and 21 possible predictors. All 21 are things the hotel knows when the booking is made (for example lead_time, deposit_type, market_segment and adr). None of them record what happened afterward, so there is no data leakage. The target is stored as a factor with two levels, Stayed and Canceled. R codes the first level as 0 and the second as 1, so the logistic regression models the probability of Canceled, and Canceled is the positive class when we build the confusion matrix. In the training set, 45,053 bookings (63%) stayed and 26,463 (37%) cancelled. The classes are not perfectly balanced, so accuracy alone will not be enough to judge the model, and we will also look at recall and precision.
 
+```{r}
+# Start with one predictor to understand the preliminary results of the model
+model_lead <- glm(is_canceled ~ lead_time, data = ana$train, family = binomial)
+summary(model_lead)
+```
 
+In the model with lead_time alone, the coefficient is positive. This means that the longer the time between booking and arrival, the higher the estimated probability that the booking is Canceled.
 
+```{r}
+# Once tested, apply all predictors from the training set
+model_lr <- glm(is_canceled ~ ., data = ana$train, family = binomial)
+summary(model_lr)
+```
+
+The model returned a warning that some fitted probabilities were numerically 0 or 1. This appears to come from very small categories, such as market_segment = Undefined, which have extreme estimates that are unlikely to match a real-world setting. After adjusting for the other predictors, lead_time stays positive. Most important varables that stand out are: previous_cancellations (positive: guests who cancelled before are more likely to cancel again), total_of_special_requests (negative: guests who make special requests are more likely to stay) and used_company (negative). deposit_typeNon Refund has the largest significant coefficient, which is counterintuitive and should be reviewed with the team before we interpret it. Several variables, such as used_agent, days_in_waiting_list and babies, are not statistically significant.
 
 # =============================================================================
 
