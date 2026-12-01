@@ -653,29 +653,3 @@ round(c(accuracy = accuracy, caught = caught, precision = precision), 3)
 
 
 # =============================================================================
-
-```
-Joe's Personal Work and Testing Grounds
-```
-```{r}
-
-```
-
-
-
-
-# =============================================================================
-
-```
-This block is for our final results / tests and checks
-Following the work we have done in our individual space.
-This will be edited during group calls as well.
-```
-```{r}
-
-```
-
-
-
-
-# =============================================================================
