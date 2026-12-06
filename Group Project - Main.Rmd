@@ -203,11 +203,12 @@ for (cut in c(0.3, 0.4, 0.5)) {
 }
 ```
 
+After adjusting cutoff, we chose 0.4 to be the one to use with the test set, because it increases recall (from 56.8% to 67.7%) without flagging too many real guests who actually stayed. It gives a better trade-off considering the cost each error represents to the hotel.
 
 ```{r}
-# Final evaluation of the logistic regression on the test set (0.5 cutoff)
+# Final evaluation of the logistic regression on the test set (0.4 cutoff)
 test_prob  <- predict(model_lr, newdata = ana$test, type = "response")
-test_class <- ifelse(test_prob > 0.5, "Canceled", "Stayed")
+test_class <- ifelse(test_prob > 0.4, "Canceled", "Stayed")
 
 cm_test <- table(Actual = ana$test$is_canceled, Predicted = test_class)
 cm_test
@@ -217,12 +218,13 @@ TN_t <- cm_test["Stayed", "Stayed"]
 FP_t <- cm_test["Stayed", "Canceled"]
 FN_t <- cm_test["Canceled", "Stayed"]
 
-c(accuracy  = (TP_t + TN_t) / (TP_t + TN_t + FP_t + FN_t),
-  recall    = TP_t / (TP_t + FN_t),
-  precision = TP_t / (TP_t + FP_t))
+c(accuracy_t  = (TP_t + TN_t) / (TP_t + TN_t + FP_t + FN_t),
+  recall_t    = TP_t / (TP_t + FN_t),
+  precision_t = TP_t / (pTP_t + FP_t),
+  specificity_t = TN_t / (TN_t + FP_t))
 ```
 
-On the test set, the model reaches an accuracy of 80.2%, a recall of 56.5% and a precision of 85.6% at a 0.5 cutoff. Of the 8,920 bookings that actually canceled, it caught 5,040 and missed 3,880 (about 43%), which are the costly false negatives for the hotel. When it predicted a cancellation, it was right 85.6% of the time. The results are very close to the validation results, so the model generalizes well to new bookings.
+On the test set, the model reaches an accuracy of 79.2%, a sensitivity of 67.7%, a precision of 74.5%, and a specificity of 86.1% at a 0.4 cutoff. For context, simply predicting that every guest stays would be correct 62.6% of the time on the test set, so the model's 79.2% accuracy is a meaningful improvement. The model correctly caught 6,038 of the 8,920 bookings that canceled and missed 2,882. Out of 14,919 guests who stayed, 2,069 were wrongly flagged. The results are very close to the validation results, so the model generalizes well to new bookings.
 
 # =============================================================================
 
