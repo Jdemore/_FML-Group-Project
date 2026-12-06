@@ -120,7 +120,7 @@ str(ana$train$is_canceled)
 table(ana$train$is_canceled)           
 prop.table(table(ana$train$is_canceled))
 ```
-The training set has 71,516 bookings and 22 columns: the target is_canceled and 21 possible predictors. All 21 are things the hotel knows when the booking is made (for example lead_time, deposit_type, market_segment and adr). None of them record what happened afterward, so there is no data leakage. The target is stored as a factor with two levels, Stayed and Canceled. R codes the first level as 0 and the second as 1, so the logistic regression models the probability of Canceled, and Canceled is the positive class when we build the confusion matrix. In the training set, 45,053 bookings (63%) stayed and 26,463 (37%) cancelled. The classes are not perfectly balanced, so accuracy alone will not be enough to judge the model, and we will also look at recall and precision.
+The training set has 71,516 bookings and 22 columns: the target is_canceled and 21 possible predictors. All 21 are things the hotel knows when the booking is made (for example lead_time, deposit_type, market_segment and adr). None of them record what happened afterward, so there is no data leakage. The target is stored as a factor with two levels, Stayed and Canceled. R codes the first level as 0 and the second as 1, so the logistic regression models the probability of Canceled, and Canceled is the positive class when we build the confusion matrix. In the training set, 45,053 bookings (63%) stayed and 26,463 (37%) canceled. The classes are not perfectly balanced, so accuracy alone will not be enough to judge the model, and we will also look at recall and precision.
 
 ```{r}
 # Start with one predictor to understand the preliminary results of the model
@@ -135,8 +135,14 @@ In the model with lead_time alone, the coefficient is positive. This means that 
 model_lr <- glm(is_canceled ~ ., data = ana$train, family = binomial)
 summary(model_lr)
 ```
+```{r}
+# Check the warning message
+sum(ana$train$previous_cancellations >= 13)
+table(ana$train$is_canceled[ana$train$previous_cancellations >= 13])
+table(ana$train$market_segment)
+```
 
-The model returned a warning that some fitted probabilities were numerically 0 or 1. This appears to come from very small categories, such as market_segment = Undefined, which have extreme estimates that are unlikely to match a real-world setting. After adjusting for the other predictors, lead_time stays positive. Most important varables that stand out are: previous_cancellations (positive: guests who cancelled before are more likely to cancel again), total_of_special_requests (negative: guests who make special requests are more likely to stay) and used_company (negative). deposit_typeNon Refund has the largest significant coefficient, which is counterintuitive and should be reviewed with the team before we interpret it. Several variables, such as used_agent, days_in_waiting_list and babies, are not statistically significant.
+The model returned a warning that some fitted probabilities were numerically 0 or 1. In other words, the model was almost completely certain on a few bookings. A check of the training data showed that the cause for this was 85 bookings that had 13 or more previous cancellations. This happens because the model reads the variable previous_cancellations as a straight line. Each past cancellation pushes the predicted probability up by the same amount, which pushes it all the way up to 1. However, this does not represent an issue because out of the 85 bookings mentioned before, 84 actually canceled, meaning the predictions are barely affected. It's also important to mention that the high coefficient from market_segmentUndefined should not be interpreted because it comes from one booking.
 
 ```{r}
 # Run predict() using the model_lr to evaluate it against validation set
@@ -178,12 +184,31 @@ precision <- TP/(TP+FP)
 c(accuracy = accuracy, recall = recall, precision = precision)
 ```
 
-We treat recall as the main metric, because a false negative is a cancellation the hotel did not anticipate. With a 0.5 cutoff, the model caught 56.8% of the bookings that actually cancelled, so it missed about 43% of them. When it did predict a cancellation, it was right 84.9% of the time (precision). Overall, 80.3% of predictions were correct (accuracy), but this number looks better than the model's ability to catch cancellations, because most bookings stay.
+We treat recall as the main metric, because a false negative is a cancellation the hotel did not anticipate. With a standard 0.5 cutoff, the model caught 56.8% of the bookings that actually canceled, so it missed about 43% of them. When it did predict a cancellation, it was right 84.9% of the time (precision). Overall, 80.3% of predictions were correct (accuracy), but this number looks better than the model's ability to catch cancellations, because most bookings stay. Lowering it catches more real cancellations but also creates more false alarms, so we compare lower cutoffs on the validation set only
 
 ```{r}
-# Final evaluation of the logistic regression on the test set (0.5 cutoff)
+# Compare recall and precision on the validation set at cutoffs of 0.3, 0.4 and 0.5.
+for (cut in c(0.3, 0.4, 0.5)) {
+  pred   <- ifelse(valid_prob > cut, "Canceled", "Stayed")
+  actual <- ana$valid$is_canceled
+  TP_cut <- sum(pred == "Canceled" & actual == "Canceled")
+  TN_cut <- sum(pred == "Stayed" & actual == "Stayed")
+  FN_cut <- sum(pred == "Stayed"   & actual == "Canceled")
+  FP_cut <- sum(pred == "Canceled"   & actual == "Stayed")
+  recall_cut    <- TP_cut / (TP_cut + FN_cut)
+  precision_cut <- TP_cut/(TP_cut+FP_cut)
+  specificity_cut <- TN_cut / (TN_cut + FP_cut)
+  cat("Cutoff", cut, "- recall:", round(recall_cut, 3),
+      "precision:", round(precision_cut, 3), "specificity:", round(specificity_cut, 3), "\n")
+}
+```
+
+After adjusting cutoff, we chose 0.4 to be the one to use with the test set, because it increases recall (from 56.8% to 67.7%) without flagging too many real guests who actually stayed. It gives a better trade-off considering the cost each error represents to the hotel.
+
+```{r}
+# Final evaluation of the logistic regression on the test set (0.4 cutoff)
 test_prob  <- predict(model_lr, newdata = ana$test, type = "response")
-test_class <- ifelse(test_prob > 0.5, "Canceled", "Stayed")
+test_class <- ifelse(test_prob > 0.4, "Canceled", "Stayed")
 
 cm_test <- table(Actual = ana$test$is_canceled, Predicted = test_class)
 cm_test
@@ -193,12 +218,13 @@ TN_t <- cm_test["Stayed", "Stayed"]
 FP_t <- cm_test["Stayed", "Canceled"]
 FN_t <- cm_test["Canceled", "Stayed"]
 
-c(accuracy  = (TP_t + TN_t) / (TP_t + TN_t + FP_t + FN_t),
-  recall    = TP_t / (TP_t + FN_t),
-  precision = TP_t / (TP_t + FP_t))
+c(accuracy_t  = (TP_t + TN_t) / (TP_t + TN_t + FP_t + FN_t),
+  recall_t    = TP_t / (TP_t + FN_t),
+  precision_t = TP_t / (pTP_t + FP_t),
+  specificity_t = TN_t / (TN_t + FP_t))
 ```
 
-On the test set, the model reaches an accuracy of 80.2%, a recall of 56.5% and a precision of 85.6% at a 0.5 cutoff. Of the 8,920 bookings that actually cancelled, it caught 5,040 and missed 3,880 (about 43%), which are the costly false negatives for the hotel. When it predicted a cancellation, it was right 85.6% of the time. The results are very close to the validation results, so the model generalizes well to new bookings.
+On the test set, the model reaches an accuracy of 79.2%, a sensitivity of 67.7%, a precision of 74.5%, and a specificity of 86.1% at a 0.4 cutoff. For context, simply predicting that every guest stays would be correct 62.6% of the time on the test set, so the model's 79.2% accuracy is a meaningful improvement. The model correctly caught 6,038 of the 8,920 bookings that canceled and missed 2,882. Out of 14,919 guests who stayed, 2,069 were wrongly flagged. The results are very close to the validation results, so the model generalizes well to new bookings.
 
 # =============================================================================
 
@@ -363,8 +389,8 @@ Our own cleaning steps are documented in the sections below.
 
 ### Step 2. Defining question & remove leakage
 
-At the moment a booking is made, can we predict whether it will be cancelled?
-The two parts of it:  “At the moment a booking is made” sets the time of the prediction. It is the reason the columns filled in later have to be removed: the final status, its date, the assigned room and the count of booking changes. “Whether it will be cancelled” is the target, "is_canceled."
+At the moment a booking is made, can we predict whether it will be canceled?
+The two parts of it:  “At the moment a booking is made” sets the time of the prediction. It is the reason the columns filled in later have to be removed: the final status, its date, the assigned room and the count of booking changes. “Whether it will be canceled” is the target, "is_canceled."
 
 ```{r}
 table(hotels$reservation_status, hotels$is_canceled)
@@ -549,7 +575,7 @@ table(hotels_clean$market_segment, hotels_clean$distribution_channel)
 | 12 | `children`                       | Number   | Number of children                                    |
 | 13 | `babies`                         | Number   | Number of babies                                      |
 | 14 | `is_repeated_guest`              | 0/1      | 1 if the guest has stayed before                      |
-| 15 | `previous_cancellations`         | Number   | Earlier bookings this guest cancelled                 |
+| 15 | `previous_cancellations`         | Number   | Earlier bookings this guest canceled                 |
 | 16 | `previous_bookings_not_canceled` | Number   | Earlier bookings this guest did not cancel            |
 | 17 | `days_in_waiting_list`           | Number   | Days on the waiting list before confirmation          |
 | 18 | `adr`                            | Number   | Average daily rate, in euros                          |
@@ -612,7 +638,7 @@ table(hotels_model$is_canceled)
 
 **The month line** puts the months in calendar order. Without it, R sorts them alphabetically, starting with April. month.name is R’s built-in list of January to December.
 
-**The target line "is_cancelled"** converts 0 and 1 into the labels “Stayed” and “Canceled,” so confusion matrices will be readable without a key. “Canceled” here includes no-shows, as we defined it.
+**The target line "is_canceled"** converts 0 and 1 into the labels “Stayed” and “Canceled,” so confusion matrices will be readable without a key. “Canceled” here includes no-shows, as we defined it.
 
 ### The benchmark after cleaning
 75,008 of 119,194 is 62.9%, so the naive rule is still 63%. Removing 196 rows did not shift the balance.
