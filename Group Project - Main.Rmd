@@ -554,8 +554,42 @@ This block is for our final results / tests and checks
 Following the work we have done in our individual space.
 This will be edited during group calls as well.
 ```
-```{r}
 
+## Compare on the test set
+```{r}
+#test-set predictions from each section, all scored the same way
+cmpActual <- test$is_canceled
+cmpPreds <- list("Logistic regression (0.4 cutoff)" = test_class,
+                 "Naive Bayes" = nbTestPred,
+                 "k-NN (k = 3)" = pred_test,
+                 "DBSCAN (eps = 3)" = dbTestPred)
+
+cmpResults <- data.frame(model = names(cmpPreds), accuracy = NA, recall = NA,
+                         precision = NA, missed = NA, falseAlarms = NA)
+
+for (i in seq_along(cmpPreds)) {
+  pred <- as.character(cmpPreds[[i]])
+  cmpResults$accuracy[i]    <- round(mean(pred == cmpActual), 3)
+  cmpResults$recall[i]      <- round(mean(pred[cmpActual == "Canceled"] == "Canceled"), 3)
+  cmpResults$precision[i]   <- round(mean(cmpActual[pred == "Canceled"] == "Canceled"), 3)
+  cmpResults$missed[i]      <- sum(pred == "Stayed" & cmpActual == "Canceled") #cancellations not caught
+  cmpResults$falseAlarms[i] <- sum(pred == "Canceled" & cmpActual == "Stayed") #stays flagged as Canceled
+}
+
+cmpResults
+```
+
+### Result
+```
+All 4 beat always "Stayed" (62.6%). Same 23,839 test bookings for every model.
+- k-NN: best accuracy (80.1%) and recall (69.4%). Misses the fewest cancellations (2,732).
+- LR: within 1 to 2 points of k-NN on everything, runs in seconds, and its cutoff can be
+moved to trade recall for precision.
+- DBSCAN: highest precision (90.9%), only 295 false alarms, but misses 2 out of 3 cancellations.
+- NB: lowest accuracy (71.7%) and precision (62.4%).
+
+Recall is our main metric (a missed cancellation = an empty room), so k-NN and LR are the
+2 to use. k-NN scores slightly higher, LR is easier to explain.
 ```
 
 
