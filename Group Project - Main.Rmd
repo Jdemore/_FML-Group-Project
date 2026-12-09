@@ -15,7 +15,7 @@ knitr::opts_chunk$set(echo = TRUE)
 # short block to check if the packages are installed; will download and install any that are not.4
 # ex: c("lpsolveapi", "mlbench")
 
-packages <- c(packages <- c("e1071"))
+packages <- c("e1071", "dbscan")
 
 for (pkg in packages) {
   if (!requireNamespace(pkg, quietly = TRUE)) install.packages(pkg, repos = "https://cloud.r-project.org")
@@ -402,12 +402,150 @@ round(c(accuracy = accuracy, caught = caught, precision = precision), 3)
 ```
 Joe's Personal Work and Testing Grounds
 ```
-```{r}
+**DBSCAN**
 
+## Helpers
+```{r}
+#accuracy, recall, precision from a confusion matrix. rows = actual, cols = predicted
+dbSummary <- function(cm) {
+  TP <- cm["Canceled", "Canceled"]
+  c(accuracy = sum(diag(cm)) / sum(cm),
+    recall = TP / sum(cm["Canceled", ]),
+    precision = TP / sum(cm[, "Canceled"]))
+}
+
+#predicted class for new bookings: find each one's cluster, use that cluster's majority class
+dbPredict <- function(db, newX) {
+  rate <- tapply(dbTrainY == "Canceled", db$cluster, mean) #cancel rate per cluster, 0 = noise
+  label <- ifelse(rate > 0.5, "Canceled", "Stayed")
+  cluster <- predict(db, newdata = newX, data = dbTrainX)
+  factor(label[as.character(cluster)], levels = levels(dbTrainY))
+}
 ```
 
+## 1. Prep
+```{r}
+#categories become 0/1 columns, then every column is scaled {works on dist}
+dbTrainX <- model.matrix(is_canceled ~ ., data = joe$train)[, -1]
+dbValidX <- model.matrix(is_canceled ~ ., data = joe$valid)[, -1]
+dbTestX  <- model.matrix(is_canceled ~ ., data = joe$test)[, -1]
 
+#scale with training means and sds only
+dbMeans <- apply(dbTrainX, 2, mean)
+dbSds   <- apply(dbTrainX, 2, sd)
 
+dbTrainX <- scale(dbTrainX, center = dbMeans, scale = dbSds)
+dbValidX <- scale(dbValidX, center = dbMeans, scale = dbSds)
+dbTestX  <- scale(dbTestX,  center = dbMeans, scale = dbSds)
+
+dbTrainY <- joe$train$is_canceled #only used after clustering, to describe the clusters
+
+dim(dbTrainX)
+```
+
+### Result
+```
+71,516 training bookings, 50 columns. Same kind of prep as k-NN, since both use distances.
+```
+
+## 2. Choose eps
+```{r}
+#minPts = bookings needed inside eps to count as a dense area
+dbMinPts <- 20
+
+#distance from each booking to its 20th closest booking, sorted. the bend suggests eps
+kNNdistplot(dbTrainX, minPts = dbMinPts, ylim = c(0, 10))
+```
+
+```{r}
+#try several eps values, score each on the validation set
+dbEpsValues <- c(1.5, 2, 2.5, 3, 3.5)
+dbResults <- data.frame(eps = dbEpsValues, clusters = NA, noise = NA,
+                        accuracy = NA, recall = NA, precision = NA)
+
+for (i in seq_along(dbEpsValues)) {
+  db <- dbscan(dbTrainX, eps = dbEpsValues[i], minPts = dbMinPts)
+  cm <- table(Actual = joe$valid$is_canceled, Predicted = dbPredict(db, dbValidX))
+  dbResults$clusters[i] <- max(db$cluster)
+  dbResults$noise[i]    <- mean(db$cluster == 0) #share of training bookings left as noise
+  dbResults[i, c("accuracy", "recall", "precision")] <- dbSummary(cm)
+}
+
+round(dbResults, 3)
+```
+
+### Result
+```
+Chose eps = 3: best validation accuracy (74.4%), just ahead of eps = 2.5 (74.3%).
+- The plot climbs slowly and only bends sharply near 6, so it does not give a clear eps.
+- Small eps: many small clusters, lots of noise (42.7% of bookings at eps = 1.5).
+- eps = 3.5: clusters merge into a few big mixed ones and accuracy drops to 64.3%,
+close to always predicting "Stayed" (63%).
+```
+
+## 3. Fit
+```{r}
+dbModel <- dbscan(dbTrainX, eps = 3, minPts = dbMinPts)
+
+max(dbModel$cluster) #number of clusters
+round(mean(dbModel$cluster == 0), 3) #share of noise
+
+#sort every training booking by the kind of cluster it is in
+dbRate <- tapply(dbTrainY == "Canceled", dbModel$cluster, mean) #cancel rate per cluster
+dbGroup <- ifelse(dbModel$cluster == 0, "Noise",
+           ifelse(dbRate[as.character(dbModel$cluster)] > 0.5,
+                  "Mostly canceled cluster", "Mostly stayed cluster"))
+
+table(dbGroup, dbTrainY)
+table(joe$train$deposit_type[dbGroup == "Mostly canceled cluster"])
+```
+
+### Result
+```
+290 clusters, 16.1% of training bookings left as noise.
+- 81 clusters are mostly cancellations: 9,759 bookings, 92.0% of them canceled.
+- 7,779 of those 9,759 are Non Refund, so DBSCAN found the same Non Refund pattern
+as the logistic regression, without ever seeing the outcome.
+- The other 209 clusters hold 50,238 bookings, 71.3% stayed.
+- Noise: 11,519 bookings, 73.3% stayed.
+```
+
+## 4. Validation
+```{r}
+dbValidPred <- dbPredict(dbModel, dbValidX)
+
+dbValidCm <- table(Actual = joe$valid$is_canceled, Predicted = dbValidPred)
+dbValidCm
+round(dbSummary(dbValidCm), 3)
+```
+
+### Result
+```
+Accuracy 74.4%, recall 34.1%, precision 90.7%.
+- 23,839 bookings: 2,998 TP, 14,727 TN, 5,805 FN, 309 FP.
+- Beats always "Stayed" (63%) and NB (71.6%), under LR (80.3%) and k-NN (80.5%).
+- Very high precision: when it flags a booking as Canceled it is right 9 times out of 10.
+- Low recall: it only catches cancellations that sit in the dense, mostly canceled clusters.
+The rest are mixed in with bookings that stayed, so 2 out of 3 cancellations are missed.
+```
+
+## 5. Final test
+```{r}
+dbTestPred <- dbPredict(dbModel, dbTestX)
+
+dbTestCm <- table(Actual = joe$test$is_canceled, Predicted = dbTestPred)
+dbTestCm
+round(dbSummary(dbTestCm), 3)
+```
+
+### Result
+```
+Accuracy 73.7%, recall 33.1%, precision 90.9%.
+- Caught 2,950 of 8,920 cancellations, missed 5,970. Only 295 false alarms.
+- Close to validation, so it holds up on new bookings.
+- 3rd of the 4 models on accuracy (k-NN 80.1%, LR 79.2% at a 0.4 cutoff, NB 71.7%).
+- Lowest recall of the 4, highest precision.
+```
 
 # =============================================================================
 
