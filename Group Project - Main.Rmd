@@ -2,18 +2,47 @@
 title: "FML Group Project"
 author: "Joseph Demore, Ana Sarmiento, Christine Donovan"
 date: "`r Sys.Date()`"
-output: html_document
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    toc_depth: 2   
 ---
 
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(echo = TRUE)
 ```
 
-### Add packages here { in the combine function, as strings }
+# Introduction
 
-```{r}
-# short block to check if the packages are installed; will download and install any that are not.4
-# ex: c("lpsolveapi", "mlbench")
+**Dataset:** Hotel Booking Demand
+
+**Description:** Booking records from two hotels in Portugal, a resort hotel
+in the Algarve and a city hotel in Lisbon, for arrivals between July 1, 2015
+and August 31, 2017. Each row is one booking. The file has 119,390 rows and 
+32 columns, with details such as lead time, length of stay, number of guests,
+market segment, deposit type and average daily rate. The target variable is
+`is_canceled` (1 = the booking was canceled, 0 = it was not).
+
+**Project Goal:** Using only what is known when a booking is made, can we predict whether the guest will fail to stay, either by cancelling or by not showing up?
+
+**Original source:** Antonio, N., de Almeida, A., & Nunes, L. (2019). Hotel
+booking demand datasets. *Data in Brief, 22*, 41–49.
+https://doi.org/10.1016/j.dib.2018.11.126
+
+**Obtained from:** TidyTuesday (R for Data Science community), release of
+February 11, 2020.
+https://github.com/rfordatascience/tidytuesday/tree/master/data/2020/2020-02-11
+Accessed November 13, 2026.
+
+**How this copy was prepared:** TidyTuesday combined the article's two hotel
+files into one, standardized the column names and added the `hotel` column.
+Our cleaning steps are summarized in Data Preparation and explained step by step in the Appendix.
+
+# Packages
+
+```{r packages, message=FALSE, warning=FALSE}
+# Install any missing packages, then load them
 
 packages <- c("e1071", "dbscan")
 
@@ -29,13 +58,10 @@ colnames(hotels)
 dim(hotels) 
 ```
 
-# =============================================================================
 
-# GROUP WORK & PREPROCESSING
-```
-This will be combined during our group calls
-Please do  not edit individually
-```
+# Data Preparation
+
+The cleaning steps used by all models. The reasoning for each step is in the Appendix.
 ```{r}
 # Remove leakage columns (not known at the time of booking)
 hotels_clean <- subset(hotels, select = -c(reservation_status,
@@ -106,11 +132,8 @@ joe       <- list(hotels = hotels_model, train = train, valid = valid, test = te
 
 
 
-# =============================================================================
 
-```
-Ana's Personal Work and Testing Grounds
-```
+# Logistic Regression and Naive Bayes (Ana Sarmiento Veintimilla)
 
 **Logistic Regression**
 ```{r}
@@ -143,7 +166,7 @@ table(ana$train$is_canceled[ana$train$previous_cancellations >= 13])
 table(ana$train$market_segment)
 ```
 
-The model returned a warning that some fitted probabilities were numerically 0 or 1. In other words, the model was almost completely certain on a few bookings. A check of the training data showed that the cause for this was 85 bookings that had 13 or more previous cancellations. This happens because the model reads the variable previous_cancellations as a straight line. Each past cancellation pushes the predicted probability up by the same amount, which pushes it all the way up to 1. However, this does not represent an issue because out of the 85 bookings mentioned before, 84 actually canceled, meaning the predictions are barely affected. It's also important to mention that the high coefficient from market_segmentUndefined should not be interpreted because it comes from one booking.
+The model returned a warning that some fitted probabilities were numerically 0 or 1. In other words, the model was almost completely certain on a few bookings. A check of the training data showed that the cause for this was 85 bookings that had 13 or more previous cancellations. This happens because the model reads the variable previous_cancellations as a straight line. Each past cancellation raises the log-odds by the same amount, so very high counts push the predicted probability all the way up to 1. However, this does not represent an issue because out of the 85 bookings mentioned before, 84 actually canceled, meaning the predictions are barely affected. It's also important to mention that the high coefficient from market_segmentUndefined should not be interpreted because it comes from one booking.
 
 ```{r}
 # Run predict() using the model_lr to evaluate it against validation set
@@ -185,7 +208,7 @@ precision <- TP/(TP+FP)
 c(accuracy = accuracy, recall = recall, precision = precision)
 ```
 
-We treat recall as the main metric, because a false negative is a cancellation the hotel did not anticipate. With a standard 0.5 cutoff, the model caught 56.8% of the bookings that actually canceled, so it missed about 43% of them. When it did predict a cancellation, it was right 84.9% of the time (precision). Overall, 80.3% of predictions were correct (accuracy), but this number looks better than the model's ability to catch cancellations, because most bookings stay. Lowering it catches more real cancellations but also creates more false alarms, so we compare lower cutoffs on the validation set only
+We treat recall as the main metric, because a false negative is a cancellation the hotel did not anticipate. With a standard 0.5 cutoff, the model caught 56.8% of the bookings that actually canceled, so it missed about 43% of them. When it did predict a cancellation, it was right 84.9% of the time (precision). Overall, 80.3% of predictions were correct (accuracy), but this number looks better than the model's ability to catch cancellations, because most bookings stay. Lowering the cutoff catches more real cancellations but also creates more false alarms, so we compare lower cutoffs on the validation set only.
 
 ```{r}
 # Compare recall and precision on the validation set at cutoffs of 0.3, 0.4 and 0.5.
@@ -300,11 +323,8 @@ Accuracy 71.7%, recall 61.6%, precision 62.4%.
 - Weakest of the 3 models on accuracy.
 ```
 
-# =============================================================================
 
-```
-Christine's Personal Work and Testing Grounds
-```
+# k-NN (Christine Donovan)
 **k-NN**
 
 ## Step 6a: Turn categories into numbers
@@ -397,11 +417,8 @@ round(c(accuracy = accuracy, caught = caught, precision = precision), 3)
 
 
 
-# =============================================================================
 
-```
-Joe's Personal Work and Testing Grounds
-```
+# DBSCAN (Joseph Demore)
 **DBSCAN**
 
 ## Helpers
@@ -453,8 +470,11 @@ dim(dbTrainX)
 #minPts = bookings needed inside eps to count as a dense area
 dbMinPts <- 20
 
-#distance from each booking to its 20th closest booking, sorted. the bend suggests eps
-kNNdistplot(dbTrainX, minPts = dbMinPts, ylim = c(0, 10))
+#distance from each booking to its 19th closest other booking (minPts - 1, since minPts counts the booking itself), sorted. the bend suggests eps
+#drawn with plot() so ylim works on every dbscan version
+dbKdist <- kNNdist(dbTrainX, k = dbMinPts - 1)
+plot(sort(dbKdist), type = "l", ylim = c(0, 10),
+     xlab = "Bookings sorted by distance", ylab = "19-NN distance")
 ```
 
 ```{r}
@@ -547,13 +567,8 @@ Accuracy 73.7%, recall 33.1%, precision 90.9%.
 - Lowest recall of the 4, highest precision.
 ```
 
-# =============================================================================
 
-```
-This block is for our final results / tests and checks
-Following the work we have done in our individual space.
-This will be edited during group calls as well.
-```
+# Model Comparison
 
 ## Compare on the test set
 ```{r}
@@ -579,7 +594,7 @@ for (i in seq_along(cmpPreds)) {
 cmpResults
 ```
 
-### Result
+## Results and Conclusion
 ```
 All 4 beat always "Stayed" (62.6%). Same 23,839 test bookings for every model.
 - k-NN: best accuracy (80.1%) and recall (69.4%). Misses the fewest cancellations (2,732).
@@ -595,43 +610,10 @@ Recall is our main metric (a missed cancellation = an empty room), so k-NN and L
 
 
 
-# =============================================================================
 
-# DEPRECATED
-## DATA CLEANING
+# Appendix: Data Cleaning Detail
 
-```
-Christine's original data cleaning work, kept for notes.
-The working version of this code is in the group section at the top.
-```
-
-### Data Source and Description
-
-```
-**Dataset:** Hotel Booking Demand
-
-**Description:** Booking records from two hotels in Portugal, a resort hotel
-in the Algarve and a city hotel in Lisbon, for arrivals between July 1, 2015
-and August 31, 2017. Each row is one booking. The file has 119,390 rows and 
-32 columns, with details such as lead time, length of stay, number of guests,
-market segment, deposit type and average daily rate. The target variable is
-`is_canceled` (1 = the booking was canceled, 0 = it was not).
-
-**Project Goal:** Using only what is known when a booking is made, can we predict whether the guest will fail to stay, either by cancelling or by not showing up?
-
-**Original source:** Antonio, N., de Almeida, A., & Nunes, L. (2019). Hotel
-booking demand datasets. *Data in Brief, 22*, 41–49.
-https://doi.org/10.1016/j.dib.2018.11.126
-
-**Obtained from:** TidyTuesday (R for Data Science community), release of
-February 11, 2020.
-https://github.com/rfordatascience/tidytuesday/tree/master/data/2020/2020-02-11
-Accessed November 13, 2026.
-
-**How this copy was prepared:** TidyTuesday combined the article's two hotel
-files into one, standardized the column names and added the `hotel` column.
-Our own cleaning steps are documented in the sections below.
-```
+Christine's original data cleaning and data preparation. Below is the step-by-step version of the Data Preparation section, with the reasoning behind each decision. Step 1, the data source and project goal, is in the Introduction. The code repeats the same steps, so it produces the same data.
 
 ### Step 2. Defining question & remove leakage
 
@@ -691,7 +673,7 @@ colSums(hotels_clean == "NULL", na.rm = TRUE)
 length(unique(hotels_clean$agent))
 length(unique(hotels_clean$company))
 ```
-This counts the distinct values in each column. Found: 334 and 353 distinct values. Neither model can make good use of a category with hundreds of levels: k-NN would need hundreds of extra columns, and naive Bayes would have very few bookings per code to learn from..
+This counts the distinct values in each column. Found: 334 and 353 distinct values. The models cannot make good use of a category with hundreds of levels: k-NN would need hundreds of extra columns, and naive Bayes would have very few bookings per code to learn from.
 
 ### The Fix
 ```{r}
@@ -850,7 +832,7 @@ names(hotels_model)
 
 **subset(..., select = -c(...))** keeps every column except the five listed after the minus sign.
 
-**hotels_model** is a new object for modeling. hotels_clean still holds all 28 columns, so restoring one later is a single edit.
+**hotels_model** is a new object for modeling. hotels_clean still holds all 27 columns, so restoring one later is a single edit.
 
 **dim()** reports the size.
 
@@ -897,7 +879,7 @@ table(hotels_model$is_canceled)
 |------------|-------|---------------------------------------------------|
 | Training   | 60%   | The models learn from these bookings              |
 | Validation | 20%   | Tuning, for example choosing the best k for k-NN  |
-| Test       | 20%   | The final comparison of the two models, used once |
+| Test       | 20%   | The final comparison of the models, used once |
 
 
 ### Step 5a: Split Data Code
@@ -920,4 +902,3 @@ round(prop.table(table(valid$is_canceled)), 3)
 round(prop.table(table(test$is_canceled)), 3)
 ```
 
-# =============================================================================
